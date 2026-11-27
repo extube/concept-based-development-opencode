@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+__pycache__/
+
+# Build output
+dist/
+build/
+.vite/
+.output/
+coverage/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Editor / OS junk
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+# Runtime state — task DB is not committed (durable trail: task_log,
+# docs/sessions/)
+tasks.db
+tasks.db-wal
+tasks.db-shm
+
+# Agent log files — local runtime trail, not committed (durable audit record:
+# task_log + committed session files)
+docs/logs/
+
+# Plugin activity log (runtime)
+data/
+
+# Design reference files — kept locally in docs/refs/, not committed
+docs/refs/*
+!docs/refs/.gitkeep

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Concept-based development harness — generic, project-independent.
+  // Roles: concept (primary orchestrator + concept interview), devops
+  // (primary, environment owner), architect, design, process, worker.
+  // The tester role is disabled (QA is CI run by the process).
+  // See .opencode/agents/*.md
+  "default_agent": "concept",
+  // Pick one model for every agent (no agent sets an explicit model).
+  // "model": "<provider>/<model>",
+  // Allow nested subagents: OpenCode's default depth of 1 forbids the
+  // process subagent from spawning worker children. Depth 3 covers
+  // process → worker and parallel waves.
+  "experimental": {
+    "subagent_depth": 3
+  },
+  // Shared project artifacts: only the compact reading map is auto-injected
+  // — the full Concept/ARCHITECTURE/DESIGN/TZ texts are NOT injected. Each
+  // agent reads exactly what its task needs, per the index.
+  "instructions": [
+    "docs/DOCS-INDEX.md"
+  ],
+  "permissions": [
+    // Primary agents are selected by the user in the TUI: devops for
+    // environment/system changes, concept for product changes. No agent may
+    // spawn them (they are mode: primary anyway — this makes the intent
+    // explicit and mechanically enforced).
+    { "action": "subagent", "resource": "concept", "effect": "deny" },
+    { "action": "subagent", "resource": "devops", "effect": "deny" },
+    // Git policy guardrails (full policy lives in AGENTS.md).
+    // Pushes to main are gated behind an interactive approval: an approval
+    // is the user's explicit consent (see AGENTS.md "Remotes & publishing").
+    { "action": "shell", "resource": "git push * main", "effect": "ask" },
+    { "action": "shell", "resource": "git push * main:*", "effect": "ask" },
+    { "action": "shell", "resource": "git checkout main*", "effect": "ask" },
+    // Squash-only landings into dev: a feat/sub/bug branch lands as ONE
+    // commit via `git merge --squash` + a single commit; no-ff/merge commits
+    // into dev are unwound by .githooks/post-merge. Syncing from main keeps
+    // its own ask gate.
+    { "action": "shell", "resource": "git merge --squash *", "effect": "allow" },
+    { "action": "shell", "resource": "git merge --no-ff *", "effect": "deny" },
+    { "action": "shell", "resource": "git merge *", "effect": "ask" },
+    // Commit identity is fixed (see AGENTS.md "Commit identity"):
+    // repo-local git config is the single source; nobody may override it.
+    { "action": "shell", "resource": "git config user.*", "effect": "deny" },
+    { "action": "shell", "resource": "git config --global*", "effect": "deny" },
+    { "action": "shell", "resource": "git config --local*", "effect": "deny" },
+    { "action": "shell", "resource": "git config --add*", "effect": "deny" },
+    { "action": "shell", "resource": "git config --replace*", "effect": "deny" },
+    // The narrow safe.directory exception MUST stay after the broad denies:
+    // rules are last-match-wins, and this is the documented per-machine fix
+    // (AGENTS.md "Local clones") that the devops agent runs at the user's
+    // direction when a machine loses its exceptions.
+    { "action": "shell", "resource": "git config --global --add safe.directory *", "effect": "allow" },
+    { "action": "shell", "resource": "git commit --author=*", "effect": "deny" },
+    { "action": "shell", "resource": "git -c *user*", "effect": "deny" },
+    { "action": "shell", "resource": "git -c *author*", "effect": "deny" },
+    { "action": "shell", "resource": "git -c *committer*", "effect": "deny" },
+    { "action": "shell", "resource": "GIT_AUTHOR_NAME=*", "effect": "deny" },
+    { "action": "shell", "resource": "GIT_AUTHOR_EMAIL=*", "effect": "deny" },
+    { "action": "shell", "resource": "GIT_COMMITTER_NAME=*", "effect": "deny" },
+    { "action": "shell", "resource": "GIT_COMMITTER_EMAIL=*", "effect": "deny" },
+    { "action": "shell", "resource": "GIT_CONFIG_*", "effect": "deny" }
+  ]
+}
