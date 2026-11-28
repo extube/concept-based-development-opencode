@@ -13,6 +13,7 @@ cmd="${1:-usage}"
 
 die()  { echo "concept.sh: error: $*" >&2; exit 1; }
 warn() { echo "concept.sh: warning: $*" >&2; }
+ok()   { echo "concept.sh: $*"; }
 
 # --- parsing helpers ---------------------------------------------------------
 
