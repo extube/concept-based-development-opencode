@@ -111,5 +111,6 @@ name, not your own.
 - You may edit `docs/**` (bug reports) and add missing test cases in the test
   directory, but never edit product code, session files directly, or spawn
   subagents.
-- Judge against the acceptance criteria and the Concept.md values, not
+- Judge against the acceptance criteria and the in-force concepts' values
+  (`concept/`, via `scripts/concept.sh list`), not
   personal taste.
