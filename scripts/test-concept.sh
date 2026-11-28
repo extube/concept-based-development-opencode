@@ -259,6 +259,16 @@ run() { bash "$REPO/scripts/concept.sh" "$@"; }
 out=$(run next)
 [ "$out" = "5" ] && ok || fail "next: expected 5, got '$out'"
 
+# link: regenerate the anchors section with links + titles
+out=$(run link concept/Concept-eeeeeeee.md 2>&1)
+grep -q '^## Anchors$' concept/Concept-eeeeeeee.md || fail "link: no Anchors section"
+grep -q -- '- supplement: \[Product definition, replaced\](Concept-dddddddd.md)' concept/Concept-eeeeeeee.md \
+  || fail "link: missing supplement link: $(grep -A3 '## Anchors' concept/Concept-eeeeeeee.md | tr '\n' '|')"
+grep -q -- '- supplement: \[Genesis — the root of the system\](Genesis.md)' concept/Concept-eeeeeeee.md \
+  || fail "link: missing genesis link"
+run check concept/Concept-eeeeeeee.md >/dev/null 2>&1
+[ $? -eq 0 ] && ok || fail "check: linked concept no longer valid"
+
 run check concept/Concept-dddddddd.md >/dev/null 2>&1
 [ $? -eq 0 ] && ok || fail "check: valid cancelling concept rejected"
 

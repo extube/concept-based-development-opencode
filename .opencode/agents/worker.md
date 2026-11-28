@@ -91,7 +91,7 @@ permissions:
     resource: Makefile
     effect: deny
   - action: edit
-    resource: docs/Concept.md
+    resource: concept/**
     effect: deny
   - action: edit
     resource: docs/ARCHITECTURE.md

@@ -6,6 +6,8 @@
 #   scripts/concept.sh next            # next free concept/<number>-<slug> number
 #   scripts/concept.sh list            # number | id | status | title (whole graph)
 #   scripts/concept.sh check <file>    # validate a candidate before landing
+#   scripts/concept.sh link <file>     # regenerate the "## Anchors" links section
+#   scripts/concept.sh status          # id | status pairs (root/in-force/cancelled)
 #   scripts/concept.sh usage           # this help
 set -u
 
@@ -215,14 +217,57 @@ check() {
   return $rc
 }
 
+# --- link --------------------------------------------------------------------
+
+# Regenerates the "## Anchors" section in a concept file's body: one bullet
+# per front-matter anchor, with a markdown link to the target concept and
+# its title. The agent runs this automatically after choosing anchors; the
+# author just approves the whole concept and may read this section to
+# explore the graph.
+link() {
+  local f="${1:-}"
+  [ -n "$f" ] || die "usage: scripts/concept.sh link concept/Concept-<hash>.md"
+  [ -f "$f" ] || die "file not found: $f"
+  local base; base=$(basename "$f")
+  [ "$base" = "Genesis.md" ] && die "Genesis.md takes no anchors — nothing to link"
+  local anchors; anchors=$(anchors_of "$f")
+  [ -n "$anchors" ] || die "$base has no anchors — choose supplement/cancel targets first"
+  # strip any existing "## Anchors" section (header to EOF or next '## ')
+  local kept
+  kept=$(body "$f" | awk 'BEGIN{skip=0} /^## Anchors/{skip=1; next} skip==1 && /^## /{skip=0} skip==0{print}')
+  {
+    awk 'NR==1 && $0!="---" {exit} /^---$/{c++; print; if(c==2) exit; next} c==1{print}' "$f"
+    echo
+    if [ -n "$(printf '%s' "$kept" | tr -d '[:space:]')" ]; then
+      printf '%s\n\n' "$kept"
+    fi
+    echo "## Anchors"
+    echo
+    printf '%s\n' "$anchors" | while IFS= read -r a; do
+      [ -n "$a" ] || continue
+      local rel t path title
+      rel=${a%%:*}; t=${a#*:}
+      if [ "$t" = "genesis" ]; then path="concept/Genesis.md"; else path="concept/Concept-$t.md"; fi
+      if [ -f "$path" ]; then
+        title=$(keyval "$path" title)
+        echo "- $rel: [$title]($(basename "$path"))"
+      else
+        echo "- $rel: $t (target not on disk)"
+      fi
+    done
+  } > "$f.tmp" && mv "$f.tmp" "$f"
+  ok "anchors section regenerated: $base"
+}
+
 # --- dispatch ----------------------------------------------------------------
 
 case "$cmd" in
   next)   next ;;
   list)   list ;;
   check)  shift; check "${1:-}" ;;
+  link)   shift; link "${1:-}" ;;
   status) status_map ;;
   usage|help|-h|--help)
     sed -n '2,10p' "$0" ;;
-  *) die "unknown command: $cmd (try: next | list | check <file> | status)" ;;
+  *) die "unknown command: $cmd (try: next | list | check <file> | link <file> | status)" ;;
 esac

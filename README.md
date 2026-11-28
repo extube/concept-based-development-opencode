@@ -27,7 +27,7 @@ agents two narrow, well-defined channels to the human.
 ### The pipeline
 
 ```
-user ──▶ 1. CONCEPT (interactive)      docs/Concept.md          ← approved by the user
+user ──▶ 1. CONCEPT (interactive)      concept/ graph           ← each concept approved by the user
               │
               ▼
          2. ARCHITECTURE (autonomous)  docs/ARCHITECTURE.md + repo scaffold
@@ -47,11 +47,27 @@ user ──▶ 1. CONCEPT (interactive)      docs/Concept.md          ← approv
 
 Each phase has a single deliverable document. Downstream agents never talk
 to the user — they read the documents. The documents are complete and
-self-contained by construction: the concept interview produces a Concept a
+self-contained by construction: the concept interview produces concepts a
 stranger could implement; the DESIGN is written so "an agent with no access
 to the designer can implement a page from its section alone".
 
-### The five interview topics (Phase 1, `docs/Concept.md`)
+### The concept graph (`concept/`)
+
+Product decisions are not one document but a graph of **atomic, immutable
+concept files** (`concept/Concept-<hash>.md`), plus the root
+`concept/Genesis.md` (title only — the anchor of last resort). Each concept
+carries `title`, `description`, an author sign (`author` + `approved` — the
+user's in-chat approval IS the signature) and **anchors**: `supplement:`
+when it coexists with an older concept (purple buttons + green text), or
+`cancel:` when it replaces a contradictory one (all buttons green → all
+buttons red). A concept is **in force** unless cancelled by an in-force
+concept. The concept agent chooses anchors automatically, links each target
+with its title (`scripts/concept.sh link`), and lands one concept per
+approval on its own `concept/<number>-<title>` branch — a hook
+(`.githooks/post-commit`) enforces immutability, one-file landings and the
+whole rule set. See AGENTS.md "Concept objects".
+
+### The five interview topics (Phase 1, the `concept/` graph)
 
 1. **Product** — what it is, target users, jobs-to-be-done, integration
    surface (API contract, if any).
@@ -156,15 +172,19 @@ can never wipe completed work.
                             #   architect, design, worker, tester (disabled)
   plugins/activity-log/     # per-tool-call activity log plugin
 .githooks/post-merge        # unwinds illegal merge commits into dev
+  .githooks/post-commit      # concept-object guard for dev (immutability,
+                             #   one-file landings, anchors, numbering)
 scripts/
   task.py                   # task-DB interface (lifecycle + authority enforced)
+  concept.sh                # concept-graph helper: next/list/check/link/status
   open-feature.sh           # ONE command: worker hash + feat branch + task card
   session.sh                # session records (new/set/close/list)
   log.sh                    # per-instance work logs
   test-task.sh              # test suite for the DB interface + opener
 docs/
   DOCS-INDEX.md             # the only auto-injected doc (reading map)
-  Concept.md                # ← your Phase-1 deliverable (start here)
+  ../concept/               # ← the concept graph: Genesis.md + Concept-<hash>.md
+                             #    (one atomic decision per file, immutable)
   ARCHITECTURE.md           # ← architect pass 1
   DESIGN.md                 # ← design pass
   TZ.md                     # ← architect pass 2 (feature/task split)
@@ -177,14 +197,15 @@ AGENTS.md                   # the full rules of agent interaction
 
 1. Copy this folder as your new project root (or copy the harness files into
    an empty repo) and `git init` if needed.
-2. `make hooks` — activate the squash-only git hook.
+2. `make hooks` — activate the git hooks (squash-only + concept guards).
 3. Set your commit identity: copy `.env.example` to `.env`, fill it in, and
    configure the repo-local git `user.name` / `user.email` from it.
 4. Pick a model in `.opencode/opencode.jsonc` (the `"model"` key).
 5. Open OpenCode in the TUI, select the **concept** primary agent, and start
    the Phase-1 interview. From that point the pipeline runs itself, surfacing
-   only the three document approvals (Concept → DESIGN → TZ) and the
-   per-feature merge approvals (unless `NOT_MAINTAIN_APPROVAL=true`).
+   only the per-concept approvals (each concept is one approval), the
+   DESIGN/TZ approvals, and the per-feature merge approvals (unless
+   `NOT_MAINTAIN_APPROVAL=true`).
 
 ## Tuning
 

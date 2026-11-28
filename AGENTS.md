@@ -110,7 +110,7 @@ The workflow is based on a `dev` branch with feature and bugfix branches.
 | Agent | May spawn | May edit |
 | --- | --- | --- |
 | **root** | any subagent | anything |
-| **concept** | **only `process`** | **only `docs/Concept.md`** |
+| **concept** | **only `process`** | **only `concept/**` — new concept files on its own `concept/<number>-<title>` branches; landed concepts are immutable (hook-enforced) |
 | **devops** | **nothing** (`subagent *` deny) | its owned environment files |
 | **process** | **architect, design, worker** — by its main task | `docs/**` only |
 | **architect / design / worker** | nothing | per their task scope |
@@ -160,6 +160,7 @@ Branch names **must** follow this hierarchy:
 feat/<hash>-<description>        ← the process, from dev
 sub/<hash>-<description>         ← the worker, from the feat branch
 bug/<hash>-<description>         ← the worker, from the feat branch (fix rounds)
+concept/<number>-<title>         ← the concept agent, from dev (one concept per branch)
 ```
 
 Examples:
@@ -212,6 +213,7 @@ from it** — the hierarchy lives only while the feature is in flight.
 
 | Agent | Git rights |
 | --- | --- |
+| **concept (primary)** | Owns the concept graph: creates/lands/deletes its own `concept/<number>-<title>` branches — each lands into `dev` squash-only as ONE added `concept/Concept-<hash>.md` (or `concept/Genesis.md`, first concept only) with nothing else changed or removed, subject `merge: squash concept/<number>-<slug>`; read-only git inspection elsewhere. `.githooks/post-commit` unwinds any violating landing. |
 | **worker** | Read + commit on its own `sub/<hash>-*` / `bug/<hash>-*` branches only (`status/add/commit/log/diff/show/checkout`); may create ONLY those branches, and only from its feat branch; **denied**: deleting/renaming branches, branching from `dev`, `git branch *`, merges, push, commits on `dev` or on the feat branch. The process creates the feat branch; the worker branches and commits on sub/bug. |
 | **process** | Branch management + squash landing: `git checkout dev`, `git checkout feat/*`, `git merge --squash feat/sub/bug/*`, plus the **single landing commit immediately after each squash merge** (`git add -A && git commit -m "merge: squash <branch>"` — on the feat branch when landing sub/bug work, on `dev` when landing the feat branch), create/delete `feat/*`, `sub/*` and `bug/*` branches; read-only git inspection (`git status/log/diff/show *`). **No other commits** — commits on feat/sub/bug branches belong to the worker; non-squash merges are denied (config) and unwound by `.githooks/post-merge`. Compound shell commands are checked per subcommand: never pipe/chain into binaries outside the allowlist (`head`, `tail`, `grep`, …) — that denies the whole command. |
 | **tester** | Disabled (role retired; QA is the single pre-merge CI run by the process). |
@@ -225,6 +227,13 @@ from it** — the hierarchy lives only while the feature is in flight.
   `feat/<hash>-<slug>` from `dev` (no checkout) and auto-creates the task
   card (`todo`) linked to hash + branch; the process fills the acceptance
   criteria right after (`task.py criteria <id> "<text>" --as <processHash>`).
+- **Concept-object guard:** `.githooks/post-commit` checks every `dev`
+  commit that touches `concept/` — immutability (landed concepts can never
+  be changed or deleted), one-file landings, the landing subject and unused
+  numbers, and file content (title/description/author/approved/anchors;
+  Genesis = title only, first concept ever, never cancelled; anchors must
+  resolve to landed concepts). Violations are unwound automatically — see
+  "Concept objects" below.
 - **One CI round, pre-merge:** the process runs
   `make lint && make test && make build` exactly once per feature — on the
   `feat/<hash>-<slug>` branch, at the last moment before landing it into
@@ -235,6 +244,65 @@ from it** — the hierarchy lives only while the feature is in flight.
   `bug/<hash>-<slug>` branch.
 
 ---
+
+## Concept objects (`concept/`)
+
+The project's product decisions live as **atomic, immutable concept files**
+in `concept/` — one idea / one rule per file — instead of a single
+monolithic document. The concept agent owns this graph; every other agent
+reads it and none may edit it.
+
+### The files
+
+- `concept/Genesis.md` — the ROOT, landed exactly once: title only (no
+  description, no anchors, no body). It decides nothing about the product;
+  it exists so a concept that supplements or cancels nothing still has an
+  anchor target. Genesis cannot be cancelled.
+- `concept/Concept-<hash>.md` — every other concept; `<hash>` is a fresh
+  8-lowercase-hex id. Front matter: `title`, `description`, `author` +
+  `approved` (the author sign — the user's explicit approval of the text in
+  chat IS the signature), and one or more `anchors`
+  (`- supplement:<target>` / `- cancel:<target>`; target = another
+  concept's hash, or `genesis`). The body carries the auto-generated
+  `## Anchors` section (`scripts/concept.sh link <file>` — never
+  hand-typed) linking each target with its title, so the author can explore
+  the graph without extra tools.
+
+### Anchors and validity
+
+- `supplement:` — the new concept does **not** conflict with the target;
+  both stay in force together (old: "the site has purple buttons" + new:
+  "the site has green text" — text color does not conflict with buttons).
+- `cancel:` — the new concept contradicts the target on the same aspect and
+  replaces it; the target leaves force (old: "all of the site's buttons
+  must be green" → new: "all of the site's buttons must be red" — a site
+  cannot have both).
+- **In force** = not cancelled by any in-force concept.
+  `scripts/concept.sh list` prints the graph with statuses
+  (root / in-force / cancelled); downstream agents follow in-force concepts
+  only. Cancelled concepts remain in the graph, immutable, but bind nobody.
+- **Choosing anchors is the concept agent's automatic job** — it scans the
+  graph, prefers in-force concepts over Genesis (Genesis is the last
+  resort), may use several anchors; the author approves the concept as a
+  whole and may explore the anchors at will.
+- Conflict-vs-orthogonal is an authored decision, not mechanically
+  detectable: two in-force concepts that contradict each other without an
+  explicit cancel are a known gap. A future conflict-resolver system will
+  detect them; until then the concept agent resolves them with the user by
+  writing the cancelling concept.
+
+### Immutability & landings (hook-enforced, `.githooks/post-commit`)
+
+Every commit on `dev` that touches `concept/` must be a concept landing:
+exactly ONE added file — `concept/Genesis.md` (only as the first concept
+ever) or `concept/Concept-<8hex>.md` — with nothing changed or removed,
+subject `merge: squash concept/<number>-<slug>` with a never-before-used
+number (dev's history is the number ledger), and valid content/anchors.
+Any violation — including modifying or deleting a landed concept — is
+unwound automatically. Corrections happen only through NEW supplementing or
+cancelling concepts. Branches `concept/<number>-<title>` are created from
+`dev` by the concept agent and deleted after landing; numbers come from
+`scripts/concept.sh next`. Test suite: `make test-concept`.
 
 ## Task / Session / Log system
 

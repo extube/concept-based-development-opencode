@@ -9,10 +9,11 @@
 | **worker** starting a task | Your task card's `criteria` **+ `test cases` + `constraints`** (task DB) + your `tz-section` in `docs/TZ.md` + the DESIGN sections that section references. Nothing else up front. |
 | **process** | `docs/TZ.md` (the build-order feature/task split) + AGENTS.md |
 | **architect** | `docs/ARCHITECTURE.md` + `docs/TZ.md` (the sections your pass amends) |
-| **design** | `docs/DESIGN.md` (sections your rev touches) + `docs/Concept.md` |
-| **concept** | `docs/Concept.md` (whole) + current-pass docs as needed |
+| **design** | `docs/DESIGN.md` (sections your rev touches) + the in-force concepts (`scripts/concept.sh list` → read the relevant `concept/` files) |
+| **concept** | the `concept/` graph (whole, via `scripts/concept.sh list`) + current-pass docs as needed |
 | **devops** | `AGENTS.md` + `.opencode/**` (environment ownership) |
 | API contract | The project's API contract (e.g. OpenAPI/swagger.json), if one exists — read-only input |
+| Concept graph (all agents, read-only) | `concept/` — in-force concepts via `scripts/concept.sh list`; only the concept agent edits it, landed files are immutable |
 | Visual refs (gitignored, local only) | `docs/refs/*` |
 | Rules of engagement (all agents) | `AGENTS.md` — communication/escalation, git flow, task/session/log system, QA-is-CI |
 
