@@ -7,14 +7,14 @@
 .DEFAULT_GOAL := help
 TASK_DB := tasks.db
 
-.PHONY: help hooks setup dev build test lint clean task-list task-show session-list log-tail
+.PHONY: help hooks setup dev build test lint clean task-list task-show session-list log-tail test-concept
 
 help: ## Show this help
 	@echo "concept-based development harness"
 	@echo
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
-hooks: ## Activate the repo git hooks (squash-only guard)
+hooks: ## Activate the repo git hooks (squash-only + concept-object guards)
 	git config core.hooksPath .githooks
 
 setup: ## PLACEHOLDER — install dependencies (architect makes real)
@@ -50,3 +50,6 @@ session-list: ## List session records (make session-list [STATUS=running])
 log-tail: ## Tail an instance log (make log-tail HASH=1640ba9e)
 	@test -n "$(HASH)" || { echo "usage: make log-tail HASH=1640ba9e"; exit 1; }
 	@tail -n 20 docs/logs/$(HASH).log 2>/dev/null || echo "no log for $(HASH)"
+
+test-concept: ## Run the concept-object test suite (hooks + scripts, scratch repo)
+	@bash scripts/test-concept.sh

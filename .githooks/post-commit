@@ -1,0 +1,131 @@
+#!/bin/sh
+# Concept-object guard for 'dev' (AGENTS.md "Concept objects").
+#
+# Fires on every commit made while HEAD is 'dev' — which is where concept
+# branches land (squash-only, like everything else into dev). It enforces:
+#
+#   1. IMMUTABILITY — no commit on dev may modify or delete an existing
+#      concept/ file. Concepts are corrected only by writing a NEW concept
+#      that supplements or cancels the old one.
+#   2. ONE-FILE LANDINGS — a commit that adds concept files must be a
+#      concept landing: exactly ONE added file in the whole commit, and no
+#      changed/removed files at all. The added file must be named
+#      concept/Genesis.md (allowed only as the FIRST concept ever) or
+#      concept/Concept-<8-lowercase-hex>.md.
+#   3. NUMBERING — the landing commit subject must be
+#      "merge: squash concept/<number>-<slug>" and the number must never
+#      have been used before (the branch is deleted after landing; dev's
+#      history is the number ledger).
+#   4. CONTENT — Genesis.md carries only a title (it is the root: no
+#      description, no anchors, no body, and it can never be cancelled).
+#      Concept-<hash>.md must carry title, description, author, approved
+#      and at least one anchor; every anchor must resolve to an existing
+#      concept (genesis or an already-landed Concept-<hash>.md), must not
+#      target the concept itself, and must not cancel Genesis.
+#
+# On any violation the commit is unwound (dev rewound to HEAD^1).
+# Squash-only guard for merge commits: see .githooks/post-merge.
+
+branch=$(git symbolic-ref --quiet --short HEAD || true)
+[ "$branch" = "dev" ] || exit 0
+
+block() {
+  echo >&2 "BLOCKED: concept guard: $1"
+  if git rev-parse -q --verify 'HEAD^1' >/dev/null 2>&1; then
+    git reset --hard 'HEAD^1' >/dev/null 2>&1
+    echo >&2 "        dev was rewound to: $(git rev-parse --short HEAD)"
+  else
+    echo >&2 "        (root commit — nothing to rewind)"
+  fi
+  exit 1
+}
+
+status=$(git diff-tree --no-commit-id --name-status -r HEAD 2>/dev/null)
+[ -n "$status" ] || exit 0
+
+# Nothing concept-related in this commit — not our business.
+echo "$status" | grep -q 'concept/' || exit 0
+
+added=$(echo "$status" | awk -F'\t' '$1=="A"{print $2}')
+changed=$(echo "$status" | awk -F'\t' '$1!="A"{print $2}')
+
+# Rule 1 — immutability: concepts already on dev can never be touched again.
+if echo "$changed" | grep -q '^concept/'; then
+  block "committed concepts are IMMUTABLE — '$(echo "$changed" | grep '^concept/' | head -1)' was changed/removed; write a NEW concept that supplements or cancels it instead"
+fi
+
+added_concept=$(echo "$added" | grep '^concept/' || true)
+[ -n "$added_concept" ] || exit 0
+
+# Rule 2 — a landing adds exactly one file and nothing else.
+[ "$(echo "$added" | wc -l)" -eq 1 ] \
+  || block "a concept landing adds EXACTLY ONE file — this commit adds: $(echo "$added" | tr '\n' ' ')"
+[ -z "$changed" ] \
+  || block "a concept landing must not change or remove anything — this commit also touches: $(echo "$changed" | tr '\n' ' ')"
+
+path=$(echo "$added_concept" | head -1)
+base=$(basename "$path")
+
+# Rule 3 — landing subject + unused number.
+subject=$(git log -1 --format=%s HEAD)
+echo "$subject" | grep -qE '^merge: squash concept/[0-9]+-[a-z0-9-]+$' \
+  || block "concept landing subject must be 'merge: squash concept/<number>-<slug>' (got: '$subject')"
+num=$(echo "$subject" | sed -n 's|^merge: squash concept/\([0-9]*\)-.*|\1|p')
+if git log --format=%s 'HEAD^1' 2>/dev/null | grep -q "concept/$num-"; then
+  block "concept number $num was already used — run 'scripts/concept.sh next' for the next free number"
+fi
+
+content=$(git show "HEAD:$path" 2>/dev/null)
+
+if [ "$base" = "Genesis.md" ]; then
+  # Genesis may only ever be the first concept on the graph.
+  if git ls-tree -r --name-only 'HEAD^1' -- concept/ 2>/dev/null | grep -q .; then
+    block "Genesis.md is the ROOT concept — it can only be the first concept ever landed"
+  fi
+  echo "$content" | grep -qE '^title:[[:space:]]*[^[:space:]]' \
+    || block "Genesis.md must carry a title"
+  echo "$content" | grep -qE '^(description|anchors):' \
+    && block "Genesis.md contains ONLY a title — no description, no anchors"
+  echo "$content" | grep -qE '^[[:space:]]*-[[:space:]]*(supplement|cancel):' \
+    && block "Genesis.md takes no anchors — it is the root"
+  echo "$content" | awk 'NR==1&&$0!="---"{b=1} /^---$/{c++; next} c>=2&&$0!~/^[[:space:]]*$/{b=1} END{exit !b}' \
+    && block "Genesis.md must have no body — only the title"
+  exit 0
+fi
+
+# Concept-<hash>.md content rules.
+echo "$base" | grep -qE '^Concept-[0-9a-f]{8}\.md$' \
+  || block "concept filename must be Concept-<8-lowercase-hex>.md (got: '$base')"
+me=$(echo "$base" | sed -n 's/^Concept-\([0-9a-f]\{8\}\)\.md$/\1/p')
+
+for key in title description author approved; do
+  echo "$content" | grep -qE "^${key}:[[:space:]]*[^[:space:]]" \
+    || block "concept is missing '${key}:' in its front matter"
+done
+echo "$content" | grep -qE '^approved:[[:space:]]*[0-9]{4}-[0-9]{2}-[0-9]{2}[[:space:]]*$' \
+  || block "'approved:' must be the approval date, YYYY-MM-DD"
+
+anchors=$(echo "$content" | sed -n 's/^[[:space:]]*-[[:space:]]*\(supplement\|cancel\):\([0-9a-f]\{8\}\|genesis\)[[:space:]]*$/\1:\2/p')
+[ -n "$anchors" ] || block "a concept must carry at least one anchor (supplement or cancel)"
+
+malformed=$(echo "$content" | grep -E '^[[:space:]]*-[[:space:]]' | grep -vE '^[[:space:]]*-[[:space:]]*(supplement|cancel):([0-9a-f]{8}|genesis)[[:space:]]*$')
+[ -z "$malformed" ] || block "malformed anchor line(s): $(echo "$malformed" | tr '\n' ' ') (expected '- supplement:<hash>' or '- cancel:<hash>')"
+
+parent='HEAD^1'
+echo "$anchors" | while IFS= read -r a; do
+  [ -n "$a" ] || continue
+  rel=${a%%:*}; t=${a#*:}
+  if [ "$t" = "$me" ]; then
+    block "anchor targets the concept itself" && exit 1
+  fi
+  if [ "$t" = "genesis" ]; then
+    [ "$rel" = "cancel" ] && { block "Genesis is the root — it cannot be cancelled"; exit 1; }
+    git cat-file -e "$parent:concept/Genesis.md" 2>/dev/null \
+      || { block "anchor target not found: genesis (Genesis.md is not landed)"; exit 1; }
+  else
+    git cat-file -e "$parent:concept/Concept-$t.md" 2>/dev/null \
+      || { block "anchor target not found: $t (not a landed concept)"; exit 1; }
+  fi
+done || exit 1
+
+exit 0
